@@ -34,9 +34,9 @@ print(df['Class'].value_counts())
 print()
 print(df['Class'].value_counts(normalize=True).round(3))
 
-#2. Penelaahan Data
+## 2. Penelaahan Data
 
-#3. Validasi Data
+## 3. Validasi Data
 #Informasi dataset
 print(f"Jumlah Baris: {df.shape[0]}, Jumlah Kolom: {df.shape[1]}\n")
 print(df.dtypes)
@@ -72,15 +72,15 @@ print(f"\nAnomali Major < Minor Axis: {len(invalid_axis)} baris")
 print(f"Anomali Rasio di luar [0, 1]: {len(invalid_ratio)} baris")
 print(f"Anomali Dimensi <= 0: {len(invalid_non_positive)} baris")
 
-#4. Pembersihan Data
+## 4. Pembersihan Data
 
-#5. Penentuan Objek Data
+## 5. Penentuan Objek Data
 
-#6. Mengonstruksi Data
+## 6. Mengonstruksi Data
 
-#7. Penentuan Label Data
+## 7. Penentuan Label Data
 
-#8. Pemodelan Data
+## 8. Pemodelan Data
 # Melakukan encoding pada label target kelas
 le = LabelEncoder()
 y_encoded = le.fit_transform(y)
@@ -209,4 +209,4 @@ kolom_metrik = [
 print("Skor rata-rata untuk setiap metrik pada kombinasi terbaik:")
 print(results_df.loc[random_search.best_index_, kolom_metrik])
 
-#9. Evaluasi Pemodelan
+## 9. Evaluasi Pemodelan
