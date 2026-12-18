@@ -35,6 +35,100 @@ print()
 print(df['Class'].value_counts(normalize=True).round(3))
 
 ## 2. Penelaahan Data
+display(df.head())
+print('Ukuran data  :', df.shape)
+
+df.info()
+
+df.dtypes
+
+num_cols = df.select_dtypes(include="number").columns.tolist()
+cat_cols = df.select_dtypes(exclude="number").columns.tolist()
+print("Variabel numerik  (%d):" % len(num_cols), num_cols)
+print("Variabel kategorik (%d):" % len(cat_cols), cat_cols)
+
+df.describe().T
+
+df.describe(include="object")
+
+# Variabel kategorik turunan: kelompok ukuran biji berdasarkan tertil Major_Axis_Length sebagai pengganti Area
+df["Ukuran_Biji"] = pd.qcut(df["Major_Axis_Length"], q=3, labels=["Kecil", "Sedang", "Besar"])
+
+#Bar Chart
+df["Class"].value_counts().plot(kind="bar", color="lavender", edgecolor="black")
+plt.xlabel("Jenis Biji (Class)")
+plt.ylabel("Frekuensi")
+plt.title("Distribusi Jenis Biji Labu")
+plt.xticks(rotation=0)
+plt.show()
+
+df["Ukuran_Biji"].value_counts().plot(kind="bar", color="lavender", edgecolor="black")
+plt.xlabel("Ukuran Biji")
+plt.ylabel("Frekuensi")
+plt.title("Distribusi Ukuran Biji Labu")
+plt.xticks(rotation=0)
+plt.show()
+
+print(df["Class"].value_counts(), "\n")
+print(df["Ukuran_Biji"].value_counts())
+
+#Scatter Plot menggunakan variabel yang tersedia di dataset
+df.plot.scatter(x="Equiv_Diameter", y="Major_Axis_Length", figsize=(10, 6), alpha=0.4, s=20)
+plt.xlabel("Equiv Diameter")
+plt.ylabel("Major Axis Length")
+plt.title("Hubungan Equiv Diameter dan Major Axis Length")
+plt.show()
+
+df.plot.scatter(x="Eccentricity", y="Compactness", figsize=(10, 6), alpha=0.4, s=20)
+plt.xlabel("Eccentricity")
+plt.ylabel("Compactness")
+plt.title("Hubungan Eccentricity dan Compactness")
+plt.show()
+
+#Matriks Korelasi Pearson (seluruh variabel numerik)
+# Filter secara dinamis hanya kolom yang bertipe numerik asli (mengabaikan kolom kategori seperti Ukuran_Biji)
+kolom_numerik_aktual = df.select_dtypes(include=["number"]).columns
+corr = df[kolom_numerik_aktual].corr(method="pearson")
+print(corr.round(3))
+
+#Visualisasi Heatmap
+plt.figure(figsize=(10, 8))
+sns.heatmap(
+    corr,
+    annot=True,
+    cmap="RdBu",
+    fmt=".2f",
+    vmin=-1, vmax=1,
+    cbar_kws={'label': 'Koefisien Korelasi'},
+    linewidths=0
+)
+
+plt.title("Matriks Korelasi Variabel Numerik")
+plt.tight_layout()
+plt.show()
+
+#Boxplot menggunakan variabel yang ada di dataset
+classes = df["Class"].unique().tolist()
+colors = ["snow", "grey"]
+
+for var in ["Major_Axis_Length", "Eccentricity"]:
+    data = [df[df["Class"] == c][var] for c in classes]
+    plt.figure(figsize=(10, 6))
+    box = plt.boxplot(data, patch_artist=True, tick_labels=classes)
+    for patch, color in zip(box["boxes"], colors):
+        patch.set_facecolor(color)
+    plt.xlabel("Jenis Biji (Class)")
+    plt.ylabel(var)
+    plt.title(f"{var} berdasarkan Jenis Biji")
+    plt.show()
+
+# Ringkasan per kelompok dan jumlah nilai ekstrem (aturan 1,5 x IQR)
+print(df.groupby("Class")[["Major_Axis_Length", "Eccentricity"]].agg(["median", "mean", "std"]).round(3))
+for v in ["Major_Axis_Length", "Eccentricity"]:
+    for c, g in df.groupby("Class")[v]:
+        q1, q3 = g.quantile([0.25, 0.75]); iqr = q3 - q1
+        n = ((g < q1 - 1.5*iqr) | (g > q3 + 1.5*iqr)).sum()
+        print(f"{v:18s} | {c:14s} | IQR = {iqr:10.3f} | outlier = {n}")
 
 ## 3. Validasi Data
 #Informasi dataset
