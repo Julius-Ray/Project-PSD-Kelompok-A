@@ -304,3 +304,75 @@ print("Skor rata-rata untuk setiap metrik pada kombinasi terbaik:")
 print(results_df.loc[random_search.best_index_, kolom_metrik])
 
 ## 9. Evaluasi Pemodelan
+# Definisikan Fungsi Evaluasi
+def metrics(y_true, y_pred):
+    return {"Accuracy":  accuracy_score(y_true, y_pred),
+            "Precision": precision_score(y_true, y_pred, pos_label=1),
+            "Recall":    recall_score(y_true, y_pred, pos_label=1),
+            "F1-score":  f1_score(y_true, y_pred, pos_label=1)}
+
+models = {
+    "Logistic Regression": log_reg,
+    "Random Forest": rf_model,
+    "Random Forest Tuning": best_rf_model
+}
+
+# Lakukan prediksi secara dinamis
+pred_train = {}
+pred_test = {}
+for name, model in models.items():
+    pred_train[name] = model.predict(X_train_scaled)
+    pred_test[name] = model.predict(X_test_scaled)
+
+rows = []
+for name in models:
+    for split, yt, yp in [("Latih", y_train, pred_train[name]), ("Uji", y_test, pred_test[name])]:
+        rows.append({"Model": name, "Data": split, **metrics(yt, yp)})
+res = pd.DataFrame(rows)
+
+# Tabel perbandingan
+table = res.pivot(index="Model", columns="Data", values=["Accuracy", "Precision", "Recall", "F1-score"])
+table = table.swaplevel(axis=1).sort_index(axis=1, level=0)[["Latih", "Uji"]]
+display(res.round(4))
+
+from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
+
+fig, axes = plt.subplots(1, 3, figsize=(11, 4.5))
+cm_store = {}
+for ax, name in zip(axes, models):
+    cm = confusion_matrix(y_test, pred_test[name], labels=[0, 1])
+    cm_store[name] = cm
+    ConfusionMatrixDisplay(cm, display_labels=["Çerçevelik (0)", "Ürgüp Sivrisi (1)"]).plot(ax=ax, cmap="Blues", colorbar=False)
+    ax.set_title(f"{name} (data uji)"); ax.grid(False)
+plt.tight_layout(); plt.show()
+
+rows = []
+for name, cm in cm_store.items():
+    tn, fp, fn, tp = cm.ravel()
+    rows.append({"Model": name, "TP": tp, "TN": tn, "FP": fp, "FN": fn, "Total": tp+tn+fp+fn})
+cm_table = pd.DataFrame(rows).set_index("Model")
+display(cm_table)
+
+for name in models:
+    r = cm_table.loc[name]
+    print(f"{name}: TP={r.TP}, TN={r.TN}, FP={r.FP}, FN={r.FN}")
+    print(f"    {r.TP} dari {r.TP+r.FN} biji Ürgüp Sivrisi terdeteksi benar; {r.FN} terlewat (menjadi Çerçevelik).")
+    print(f"    {r.TN} dari {r.TN+r.FP} biji Çerçevelik terdeteksi benar; {r.FP} salah dikira Ürgüp Sivrisi.")
+
+cmp = res.copy()
+cmp_wide = cmp.pivot(index="Model", columns="Data")[["Accuracy", "Precision", "Recall", "F1-score"]]
+display(cmp_wide.round(4))
+
+# Visualisasi
+plot_df = res.melt(id_vars=["Model", "Data"], var_name="Metrik", value_name="Nilai")
+g = sns.catplot(data=plot_df, x="Metrik", y="Nilai", hue="Model", col="Data", kind="bar", height=4.2, aspect=1.25, palette=["steelblue","grey","lavender"])
+g.set(ylim=(0.75, 1.0))
+for ax in g.axes.ravel():
+    for c in ax.containers: ax.bar_label(c, fmt="%.3f", fontsize=8)
+g.fig.suptitle("Perbandingan Kinerja Model (kelas positif = Ürgüp Sivrisi)", y=1.04)
+plt.show()
+
+gap = (res[res.Data == "Latih"].set_index("Model")[["Accuracy","Precision","Recall","F1-score"]]
+       - res[res.Data == "Uji"].set_index("Model")[["Accuracy","Precision","Recall","F1-score"]])
+gap.columns = [f"Selisih {c}" for c in gap.columns]
+display(gap.round(4))
