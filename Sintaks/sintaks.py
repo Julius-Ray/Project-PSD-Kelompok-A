@@ -300,6 +300,60 @@ X_train_sel = X_train[fitur_terpilih].copy()
 X_test_sel  = X_test[fitur_terpilih].copy()
 
 ## 6. Mengonstruksi Data
+#Encoding
+print(X_train_sel.dtypes)
+print('Fitur kategorik:', X_train_sel.select_dtypes(exclude='number').colu
+print('Kode target :', label_map)
+      
+#Pembentukan Fitur Baru
+def buat_fitur(data):
+    out = pd.DataFrame(index=data.index)
+    out['Aspect_Ratio'] = data['Major_Axis_Length'] / data['Minor_Axis_Length']
+    out['Axis_Product'] = data['Major_Axis_Length'] * data['Minor_Axis_Length']
+    out['Ellipse_Fill'] = data['Equiv_Diameter']**2 / (data['Major_Axis_Length'] * data['Minor_Axis_Length'])
+    return out
+
+fitur_baru = buat_fitur(X_train)   # dievaluasi pada data latih saja
+evaluasi = []
+for f in fitur_baru.columns:
+    r_target = fitur_baru[f].corr(y_train)
+    r_fitur = X_train_sel.corrwith(fitur_baru[f]).abs()
+    layak = abs(r_target) >= 0.10 and r_fitur.max() < AMBANG
+    evaluasi.append([f, round(r_target, 3), r_fitur.idxmax(), round(r_fitur.max(), 3),
+                     'Digunakan' if layak else 'Tidak digunakan'])
+
+display(pd.DataFrame(evaluasi, columns=['Fitur_Baru', 'r_target', 'Paling_mirip',
+                                        'r_dengan_fitur', 'Keputusan']))
+
+#Pembagian Data Latih dan Data Uji (80:20)
+# Dibagi di 5.3 (test_size=0.20, random_state=42, stratify=y)
+# sebelum seleksi fitur, untuk mencegah data leakage
+print('Data latih:', X_train_sel.shape)
+print('Data uji  :', X_test_sel.shape)
+display(pd.DataFrame({'Latih': y_train.value_counts(normalize=True),
+                      'Uji': y_test.value_counts(normalize=True)}).round(3))
+
+#Transformasi Fitur Miring (Yeo-Johnson)
+from sklearn.preprocessing import PowerTransformer
+
+print(X_train_sel.skew().round(3))
+miring = X_train_sel.columns[X_train_sel.skew().abs() > 1].tolist()
+
+X_train_tr, X_test_tr = X_train_sel.copy(), X_test_sel.copy()
+pt = PowerTransformer(method='yeo-johnson', standardize=False)
+X_train_tr[miring] = pt.fit_transform(X_train_sel[miring])   # fit: data latih
+X_test_tr[miring]  = pt.transform(X_test_sel[miring])        # transform: data uji
+
+print('Fitur ditransformasi:', miring)
+print('Skewness sesudah:', X_train_tr[miring].skew().round(3).to_dict())
+
+#Standarisasi
+scaler = StandardScaler()
+X_train_std = pd.DataFrame(scaler.fit_transform(X_train_tr),
+                           columns=fitur_terpilih, index=X_train_tr.index)
+X_test_std  = pd.DataFrame(scaler.transform(X_test_tr),
+                           columns=fitur_terpilih, index=X_test_tr.index)
+display(X_train_std.agg(['mean', 'std']).T.round(4))
 
 ## 7. Penentuan Label Data
 
