@@ -169,6 +169,135 @@ print(f"Anomali Dimensi <= 0: {len(invalid_non_positive)} baris")
 ## 4. Pembersihan Data
 
 ## 5. Penentuan Objek Data
+#Penentuan Sampel/Observasi
+FITUR_AWAL = ['Major_Axis_Length', 'Minor_Axis_Length', 'Equiv_Diameter',
+              'Eccentricity', 'Solidity', 'Extent', 'Compactness']
+label_map = {'Çerçevelik': 0, 'Ürgüp Sivrisi': 1}   # 1 = kelas positif
+
+kriteria = (df['Class'].isin(label_map)
+            & df[FITUR_AWAL].notna().all(axis=1)
+            & (df[FITUR_AWAL] > 0).all(axis=1))
+df_sample = df.loc[kriteria].copy()
+
+print('Observasi sebelum seleksi:', len(df))
+print('Observasi sesudah seleksi:', len(df_sample))
+print('Observasi dikeluarkan    :', len(df) - len(df_sample))
+
+#Variabel Prediktor dan Variabel yang Dikeluarkan
+dikeluarkan_awal = {
+    'Class'        : 'Variabel target',
+    'Class_encoded': 'Hasil encoding target (data leakage)',
+    'Target'       : 'Hasil encoding target (data leakage)',
+    'Ukuran_Biji'  : 'Turunan Major_Axis_Length untuk eksplorasi saja (redundan)',
+}
+X = df_sample[FITUR_AWAL].copy()
+y = df_sample['Class'].map(label_map).astype(int)
+
+assert not set(dikeluarkan_awal) & set(X.columns)
+print('Kandidat fitur:', list(X.columns))
+print('Dataset ini tidak memiliki kolom identitas (ID/nomor urut).')
+
+#Pembagian Data Latih dan Data Uji (80:20)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.20, random_state=RANDOM_STATE, stratify=y)
+print('Data latih:', X_train.shape, '| Data uji:', X_test.shape)
+print('Proporsi kelas latih:', y_train.value_counts(normalize=True).round(3).to_dict())
+print('Proporsi kelas uji  :', y_test.value_counts(normalize=True).round(3).to_dict())
+
+#Korelasi
+AMBANG = 0.80
+
+# Korelasi fitur dengan target (data latih)
+corr_target = X_train.corrwith(y_train)
+print('Korelasi fitur dengan target:')
+print(corr_target.sort_values(key=abs, ascending=False).round(3).to_string())
+
+# Heatmap SEBELUM penghapusan
+plt.figure(figsize=(8, 6))
+sns.heatmap(X_train.corr(), annot=True, fmt='.2f', cmap='RdBu', vmin=-1, vmax=1)
+plt.title('Matriks Korelasi Antarfitur - Sebelum Penghapusan (Data Latih)')
+plt.tight_layout(); plt.show()
+
+# Hapus fitur redundan secara iteratif sampai tidak ada |r| >= AMBANG ---
+redundan = {}
+sisa = list(X_train.columns)
+
+while True:
+    c = X_train[sisa].corr().abs()
+    atas = c.where(np.triu(np.ones(c.shape, dtype=bool), k=1)).stack()
+    atas = atas[atas >= AMBANG]
+    if atas.empty:
+        break
+    f1, f2 = atas.idxmax()
+    r = atas.max()
+    # buang fitur yang korelasinya dengan target lebih lemah
+    buang, simpan = (f1, f2) if abs(corr_target[f1]) < abs(corr_target[f2]) else (f2, f1)
+    redundan[buang] = (f'Redundan dengan {simpan} (|r| = {r:.3f}) '
+                       f'dan korelasinya dengan target lebih lemah')
+    sisa.remove(buang)
+    print(f'{f1} vs {f2}: |r| = {r:.3f} -> keluarkan {buang}')
+
+# Heatmap SESUDAH penghapusan + verifikasi
+corr_sisa = X_train[sisa].corr()
+plt.figure(figsize=(8, 6))
+sns.heatmap(corr_sisa, annot=True, fmt='.2f', cmap='RdBu', vmin=-1, vmax=1)
+plt.title('Matriks Korelasi Antarfitur - Sesudah Penghapusan (Data Latih)')
+plt.tight_layout(); plt.show()
+
+maks = corr_sisa.abs().where(np.triu(np.ones(corr_sisa.shape, dtype=bool), k=1)).max().max()
+print(f'\nFitur tersisa : {sisa}')
+print(f'|r| maksimum antarfitur tersisa: {maks:.3f}')
+assert maks < AMBANG, 'Masih ada pasangan fitur dengan |r| >= 0,80'
+
+#Feature Importance (Random Forest)
+kandidat = [f for f in FITUR_AWAL if f not in redundan]
+
+rf_seleksi = RandomForestClassifier(random_state=RANDOM_STATE)
+rf_seleksi.fit(X_train[kandidat], y_train)
+importance = pd.Series(rf_seleksi.feature_importances_, index=kandidat).sort_values(ascending=False)
+print(importance.round(3).to_string())
+
+sns.barplot(x=importance.values, y=importance.index, color='steelblue')
+plt.title('Feature Importance Random Forest'); plt.xlabel('Importance')
+plt.tight_layout(); plt.show()
+
+#SHAP Score
+import shap
+
+nilai = shap.TreeExplainer(rf_seleksi).shap_values(X_train[kandidat])
+# format keluaran SHAP berbeda antarversi; ambil nilai untuk kelas positif
+if isinstance(nilai, list):
+    nilai = nilai[1]
+elif nilai.ndim == 3:
+    nilai = nilai[:, :, 1]
+
+shap_score = pd.Series(np.abs(nilai).mean(axis=0), index=kandidat).sort_values(ascending=False)
+print(shap_score.round(4).to_string())
+shap.summary_plot(nilai, X_train[kandidat])
+
+#Wrapper Method (RFE)
+from sklearn.feature_selection import RFE
+
+rfe = RFE(RandomForestClassifier(random_state=RANDOM_STATE), n_features_to_select=5)
+rfe.fit(X_train[kandidat], y_train)
+print('Fitur terpilih RFE:', [f for f, s in zip(kandidat, rfe.support_) if s])
+
+#Fitur Terpilih
+fitur_terpilih = importance.head(5).index.tolist()
+
+ringkasan = [(f, 'Digunakan',
+              f'Importance {importance[f]:.3f}; r dengan target {corr_target[f]:.3f}')
+             for f in fitur_terpilih]
+ringkasan += [(f, 'Dikeluarkan', alasan) for f, alasan in redundan.items()]
+ringkasan += [(f, 'Dikeluarkan', f'Importance terendah ({importance[f]:.3f})')
+              for f in kandidat if f not in fitur_terpilih]
+ringkasan += [(f, 'Dikeluarkan', a) for f, a in dikeluarkan_awal.items()
+              if f in df.columns or f == 'Class']
+pd.set_option('display.max_colwidth', None)
+display(pd.DataFrame(ringkasan, columns=['Variabel', 'Status', 'Alasan']))
+
+X_train_sel = X_train[fitur_terpilih].copy()
+X_test_sel  = X_test[fitur_terpilih].copy()
 
 ## 6. Mengonstruksi Data
 
